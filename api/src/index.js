@@ -81,14 +81,19 @@ async function appendAudit(db, request, auth, entry) {
   } catch (_) {}
 }
 
+async function authFetch(env, path, init) {
+  if (env.AUTH) return env.AUTH.fetch(`https://auth.internal${path}`, init);
+  return fetch(`${env.AUTH_URL.replace(/\/$/, '')}${path}`, init);
+}
+
 async function verifyAdmin(request, env) {
-  if (!env.AUTH_URL) return { error: { status: 503, message: 'AUTH_URL_NOT_CONFIGURED' } };
+  if (!env.AUTH && !env.AUTH_URL) return { error: { status: 503, message: 'AUTH_URL_NOT_CONFIGURED' } };
   if (!env.AUTH_INTERNAL_SECRET) return { error: { status: 503, message: 'AUTH_INTERNAL_SECRET_NOT_CONFIGURED' } };
   const token = bearer(request);
   if (!token) return { error: { status: 401, message: 'Missing bearer token' } };
   let response;
   try {
-    response = await fetch(`${env.AUTH_URL.replace(/\/$/, '')}/api/auth/internal/verify-admin-session`, {
+    response = await authFetch(env, '/api/auth/internal/verify-admin-session', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -134,11 +139,11 @@ async function verifyInternal(request, env) {
 }
 
 async function callAuth(env, path, options = {}) {
-  if (!env.AUTH_URL) return { status: 503, data: { error: 'AUTH_URL_NOT_CONFIGURED' } };
+  if (!env.AUTH && !env.AUTH_URL) return { status: 503, data: { error: 'AUTH_URL_NOT_CONFIGURED' } };
   if (!env.AUTH_INTERNAL_SECRET) return { status: 503, data: { error: 'AUTH_INTERNAL_SECRET_NOT_CONFIGURED' } };
   let response;
   try {
-    response = await fetch(`${env.AUTH_URL.replace(/\/$/, '')}${path}`, {
+    response = await authFetch(env, path, {
       method: options.method || 'GET',
       headers: {
         'X-Internal-Secret': env.AUTH_INTERNAL_SECRET,
