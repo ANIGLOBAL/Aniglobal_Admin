@@ -658,19 +658,33 @@ async function handleApplications(request, env, db, url) {
       ).bind(ctx.account.id, timestamp, timestamp, applicationId).run();
   } else {
     if (before.status !== 'pending') return fail(409, 'APPLICATION_NOT_PENDING', request, env);
+    if (type === 'organizer' && action === 'approve') {
+      const existing = await db.prepare(
+        `SELECT id FROM organizer_applications
+         WHERE account_id = ? AND status = 'approved' AND id <> ?`
+      ).bind(before.account_id, applicationId).first();
+      if (existing) return fail(409, 'ORGANIZER_ALREADY_APPROVED', request, env);
+    }
     const nextStatus = action === 'approve' ? 'approved' : 'rejected';
-    result = type === 'organizer'
-      ? await db.prepare(
-        `UPDATE organizer_applications
-         SET status = ?, reviewed_by = ?, reviewed_at = ?, decision_note = ?, updated_at = ?
-         WHERE id = ? AND status = 'pending'`
-      ).bind(nextStatus, ctx.account.id, timestamp, note, timestamp, applicationId).run()
-      : await db.prepare(
-        `UPDATE activity_applications
-         SET status = ?, reviewed_by = ?, reviewed_at = ?, decision_note = ?,
-             pending_slot = NULL, updated_at = ?
-         WHERE id = ? AND status = 'pending'`
-      ).bind(nextStatus, ctx.account.id, timestamp, note, timestamp, applicationId).run();
+    try {
+      result = type === 'organizer'
+        ? await db.prepare(
+          `UPDATE organizer_applications
+           SET status = ?, reviewed_by = ?, reviewed_at = ?, decision_note = ?, updated_at = ?
+           WHERE id = ? AND status = 'pending'`
+        ).bind(nextStatus, ctx.account.id, timestamp, note, timestamp, applicationId).run()
+        : await db.prepare(
+          `UPDATE activity_applications
+           SET status = ?, reviewed_by = ?, reviewed_at = ?, decision_note = ?,
+               pending_slot = NULL, updated_at = ?
+           WHERE id = ? AND status = 'pending'`
+        ).bind(nextStatus, ctx.account.id, timestamp, note, timestamp, applicationId).run();
+    } catch (error) {
+      if (String(error && error.message || error).includes('UNIQUE')) {
+        return fail(409, 'APPLICATION_CONFLICT', request, env);
+      }
+      throw error;
+    }
   }
   if (!result.meta || result.meta.changes === 0) {
     return fail(409, 'APPLICATION_STATE_CHANGED', request, env);
