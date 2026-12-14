@@ -1,0 +1,12 @@
+name = "aniglobal-admin-api"
+main = "src/index.js"
+compatibility_date = "2026-09-18"
+
+[vars]
+AUTH_URL = "https://sginup-loginsystem.aniviet.workers.dev"
+CORS_ALLOWED_ORIGINS = "https://aniglobal.github.io,http://localhost:5173,http://localhost:4173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aniglobal-db"
+database_id = "d33d5d16-3c36-43dc-a4e9-45e6dc4049a9"
